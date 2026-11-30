@@ -2044,3 +2044,25 @@ body.copy-edit-mode [data-copy-target][contenteditable="true"] {
 .hero { overflow:visible !important; }
 /* Tag 带高度收到首屏上部区域（与蓝框一致），左右仍铺满视口 */
 .hero-orbit-words { height:clamp(300px,34vh,360px) !important; }
+
+/* 漂浮词层：固定在视口的三维纸面，滚动时始终在场 */
+.hero-orbit-words {
+  position: fixed !important;
+  inset: 0 !important;
+  left: 0 !important;
+  top: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 2 !important;
+  pointer-events: none !important;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+/* 词层压低存在感：像纸面里的淡字，不抢正文 */
+.hero-orbit-words { opacity:.52; }
+.hero-orbit-word.is-chip { box-shadow:0 6px 18px rgba(99,48,24,.08) !important; }
+.hero-orbit-words { overflow: visible !important; }

@@ -232,6 +232,8 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const orbitWords = [...document.querySelectorAll('.hero-orbit-word')].map((element, index) => ({
     element, index, x: 0, y: 0, vx: 0, vy: 0, angle: element.dataset.angle || '0deg',
+    // 每个词在“纸面”上有自己的纵深，整层摆动时形成视差
+    depth: ((index * 37) % 9 - 4) * 42,
   }));
   const pointer = { x: 0.5, y: 0.5, active: false };
   let ctx = null;
@@ -252,9 +254,16 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
   const ripples = [];
   let hotSprite = null;
   let lastTime = 0;
+  const plane = { yaw: 0, pitch: 0 };
 
   if (canvas) {
     ctx = canvas.getContext('2d', { alpha: true });
+  }
+
+  // 词层从首屏里提出来，挂到 body 上做固定在视口的“纸面”，滚动时始终在场
+  const orbitField = document.querySelector('.hero-orbit-words');
+  if (orbitField && orbitField.parentElement !== document.body) {
+    document.body.appendChild(orbitField);
   }
 
   const DOT_RGB = [122, 20, 15];
@@ -325,10 +334,9 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     const field = document.querySelector('.hero-orbit-words');
     if (!field || !orbitWords.length) return;
     // 词层铺满整个视口（含左右留白），而不是只占内容栏
-    const heroRect = hero.getBoundingClientRect();
     const viewportWidth = document.documentElement.clientWidth;
     field.style.setProperty('width', `${viewportWidth}px`, 'important');
-    field.style.setProperty('left', `${-Math.round(heroRect.left)}px`, 'important');
+    field.style.setProperty('left', '0px', 'important');
     field.style.setProperty('right', 'auto', 'important');
     const width = field.clientWidth;
     const height = field.clientHeight;
@@ -456,7 +464,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
       if (!collides) { word.x = nextX; word.y = nextY; }
       else { word.vx *= -0.25; word.vy *= -0.25; }
       const wobble = Math.sin(now * 0.85 + word.index * 2.6) * 2.4;
-      word.element.style.transform = `translate3d(${word.x.toFixed(2)}px, ${word.y.toFixed(2)}px, 0) rotate(${(parseFloat(word.angle) || 0) + wobble}deg)`;
+      word.element.style.transform = `translate3d(${word.x.toFixed(2)}px, ${word.y.toFixed(2)}px, ${word.depth}px) rotate(${(parseFloat(word.angle) || 0) + wobble}deg)`;
     }
   };
 
@@ -619,6 +627,13 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
         }
       }
       ctx.globalAlpha = 1;
+    }
+    if (orbitField) {
+      const targetYaw = (pointer.x * 2 - 1) * (pointer.active ? 9 : 0);
+      const targetPitch = (pointer.y * 2 - 1) * (pointer.active ? 5 : 0);
+      plane.yaw += (targetYaw - plane.yaw) * 0.09;
+      plane.pitch += (targetPitch - plane.pitch) * 0.09;
+      orbitField.style.transform = `perspective(1250px) scale(1.06) rotateY(${plane.yaw.toFixed(2)}deg) rotateX(${(-plane.pitch).toFixed(2)}deg)`;
     }
     renderWords();
   };
@@ -998,6 +1013,7 @@ document.querySelectorAll('.hero-topics span, .tag-row span').forEach((tag) => {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let half = 0;
   let lastTime = 0;
+  const plane = { yaw: 0, pitch: 0 };
   let paused = false;
   let dragging = false;
   let startX = 0;
