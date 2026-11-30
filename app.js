@@ -392,7 +392,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
       const colW = region.w / cols;
       const gap = 26;
       const cursorY = [0, 0, 0];
-      for (const word of order) {
+      for (const [index, word] of order.entries()) {
         const element = word.element;
         element.style.transform = 'none';
         const w = element.offsetWidth;
@@ -400,19 +400,10 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
         const angle = (parseFloat(word.angle) || 0) * Math.PI / 180;
         const rw = Math.abs(w * Math.cos(angle)) + Math.abs(h * Math.sin(angle)) + 8;
         const rh = Math.abs(w * Math.sin(angle)) + Math.abs(h * Math.cos(angle)) + 8;
-        let col = 0;
-        for (let c = 1; c < cols; c += 1) if (cursorY[c] < cursorY[col]) col = c;
-        if (cursorY[col] + rh > region.h) {
-          let best = Infinity;
-          let bestCol = col;
-          for (let c = 0; c < cols; c += 1) {
-            if (cursorY[c] + rh <= region.h && cursorY[c] < best) { best = cursorY[c]; bestCol = c; }
-          }
-          if (best !== Infinity) col = bestCol;
-        }
+        const col = index % cols;
         const cx = region.x + colW * (col + 0.5);
         const x = Math.round(Math.min(region.x + region.w - rw - 4, Math.max(region.x + 4, cx - rw / 2)));
-        const y = Math.round(Math.min(region.y + region.h - rh, region.y + cursorY[col]));
+        const y = Math.round(region.y + cursorY[col]);
         cursorY[col] += rh + gap;
         element.style.setProperty('--scatter-x', `${x + (rw - w) / 2}px`);
         element.style.setProperty('--scatter-y', `${y + (rh - h) / 2}px`);
