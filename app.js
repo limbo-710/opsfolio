@@ -18,39 +18,6 @@ if (menuToggle && nav) {
   });
 }
 
-const tagTuner = document.querySelector('.tag-tuner');
-const tagField = document.querySelector('.hero-orbit-words');
-if (tagTuner && tagField) {
-  const inputs = {
-    x: tagTuner.querySelector('#tag-shift-x'),
-    y: tagTuner.querySelector('#tag-shift-y'),
-    scale: tagTuner.querySelector('#tag-scale'),
-  };
-  const storageKey = 'opsfolio-tag-layout-v1';
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { saved = {}; }
-  const applyTagSettings = () => {
-    const x = Number(inputs.x.value) || 0;
-    const y = Number(inputs.y.value) || 0;
-    const scale = (Number(inputs.scale.value) || 100) / 100;
-    tagField.style.setProperty('--tag-shift-x', `${x}px`);
-    tagField.style.setProperty('--tag-shift-y', `${y}px`);
-    tagField.style.setProperty('--tag-scale', scale);
-    inputs.x.previousElementSibling.value = `${x} px`;
-    inputs.y.previousElementSibling.value = `${y} px`;
-    inputs.scale.previousElementSibling.value = `${Math.round(scale * 100)}%`;
-    try { localStorage.setItem(storageKey, JSON.stringify({ x, y, scale: Number(scale.toFixed(2)) })); } catch { /* private mode may disable storage */ }
-  };
-  inputs.x.value = String(Math.max(-80, Math.min(80, Number(saved.x) || 0)));
-  inputs.y.value = String(Math.max(-60, Math.min(60, Number(saved.y) || 0)));
-  inputs.scale.value = String(Math.max(75, Math.min(150, Math.round((Number(saved.scale) || 1) * 100 / 5) * 5)));
-  Object.values(inputs).forEach((input) => input.addEventListener('input', applyTagSettings));
-  tagTuner.querySelector('.tag-tuner-reset')?.addEventListener('click', () => {
-    inputs.x.value = '0'; inputs.y.value = '0'; inputs.scale.value = '100'; applyTagSettings();
-  });
-  applyTagSettings();
-}
-
 const sectionIds = ['susi', 'decathlon', 'more', 'creator', 'experience', 'contact'];
 const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
 const sectionLinks = [...document.querySelectorAll('.primary-nav a[href^="#"]')];
@@ -347,72 +314,91 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
     const placed = [];
     const scrambled = [...orbitWords].sort(() => random() - 0.5);
-    // 徽章先占位，避免被后放的普通词挤到别扭的位置
     const order = [...scrambled.filter((w) => w.element.classList.contains('is-chip')), ...scrambled.filter((w) => !w.element.classList.contains('is-chip'))];
     const fieldRect = field.getBoundingClientRect();
-    // 等分格网：每个词只在自己的格子里抖动，保证四散、任何视口宽度都不会堆叠
-    const cols = width < 760 ? 3 : width < 1100 ? 4 : width < 1500 ? 5 : 6;
-    const rows = Math.ceil(order.length / cols);
-    const cellW = width / cols;
-    const cellH = height / rows;
-    const headline = hero.querySelector('#hero-title');
-    const headlineZone = headline ? (() => {
-      const rect = headline.getBoundingClientRect();
-      return {
-        x: rect.left - fieldRect.left - 10,
-        y: rect.top - fieldRect.top - 10,
-        right: rect.right - fieldRect.left + 10,
-        bottom: rect.bottom - fieldRect.top + 10,
-      };
-    })() : null;
-    // 徽章压在大姓名上会糊成一团，仅这一处保留避让；其余正文随它叠（词层在文字之下）
-    const hitsHeadline = (box) => headlineZone
-      && !(box.right <= headlineZone.x || box.x >= headlineZone.right || box.bottom <= headlineZone.y || box.y >= headlineZone.bottom);
-    order.forEach((word, slot) => {
-      const element = word.element;
-      element.style.transform = 'none';
-      element.style.setProperty('--scatter-x', '0px');
-      element.style.setProperty('--scatter-y', '0px');
-      const w = element.offsetWidth;
-      const h = element.offsetHeight;
-      const angle = (parseFloat(word.angle) || 0) * Math.PI / 180;
-      const rw = Math.abs(w * Math.cos(angle)) + Math.abs(h * Math.sin(angle));
-      const rh = Math.abs(w * Math.sin(angle)) + Math.abs(h * Math.cos(angle));
-      const isChip = element.classList.contains('is-chip');
-      const padX = isChip ? 26 : Math.max(10, cellW * 0.05);
-      const padY = isChip ? 22 : Math.max(8, cellH * 0.04);
-      const cells = [];
-      for (let i = slot; i < slot + cols * rows; i += 1) {
-        const cellIndex = i % (cols * rows);
-        cells.push([cellIndex % cols, Math.floor(cellIndex / cols)]);
+
+    // 落词区域：左右的整条留白 + 顶部横条（正文栏内不再落词）
+    const copyEl = hero.querySelector('.hero-copy');
+    const asideEl = hero.querySelector('.hero-aside');
+    const titleEl = hero.querySelector('#hero-title');
+    const headerEl = document.querySelector('.site-header');
+    const copyRect = copyEl ? copyEl.getBoundingClientRect() : { left: fieldRect.left, right: fieldRect.left };
+    const asideRect = asideEl ? asideEl.getBoundingClientRect() : { left: fieldRect.right, right: fieldRect.right };
+    const titleRect = titleEl ? titleEl.getBoundingClientRect() : { top: fieldRect.top + height * 0.5 };
+    const headerH = headerEl ? headerEl.getBoundingClientRect().height : 0;
+    const gutLeft = Math.max(0, copyRect.left - fieldRect.left);
+    const gutRight = Math.max(0, asideRect.right - fieldRect.left);
+    const stripTop = headerH + 10;
+    const stripBottom = Math.max(stripTop + 90, titleRect.top - fieldRect.top - 16);
+    const vw = field.clientWidth;
+    const vh = field.clientHeight;
+    const regions = [
+      { x: 0, y: stripTop, w: gutLeft, h: vh - stripTop },
+      { x: gutRight, y: stripTop, w: vw - gutRight, h: vh - stripTop },
+      { x: gutLeft, y: stripTop, w: gutRight - gutLeft, h: stripBottom - stripTop },
+    ].filter((region) => region.w > 150 && region.h > 110);
+
+    const areaSum = regions.reduce((sum, region) => sum + region.w * region.h, 0) || 1;
+    const counts = regions.map((region) => Math.max(1, Math.round(order.length * (region.w * region.h) / areaSum)));
+    let drift = order.length - counts.reduce((sum, n) => sum + n, 0);
+    while (drift !== 0) {
+      const index = drift > 0 ? counts.indexOf(Math.min(...counts)) : counts.indexOf(Math.max(...counts));
+      counts[index] += drift > 0 ? 1 : -1;
+      drift += drift > 0 ? -1 : 1;
+    }
+
+    // 每个区域内等间距布点：左/右留白纵向均分，顶部横条横向均分
+    const slotList = (region, need, index) => {
+      const vertical = index < 2;
+      const slots = [];
+      const span = vertical ? region.h : region.w;
+      for (let i = 0; i < need; i += 1) {
+        const ratio = (i + 0.5) / need;
+        slots.push(vertical
+          ? { cx: region.x + region.w / 2, cy: region.y + span * ratio, cw: region.w, ch: Math.min(150, span / need) }
+          : { cx: region.x + span * ratio, cy: region.y + region.h * 0.5, cw: Math.min(230, span / need), ch: region.h });
       }
-      let chosen = null;
-      for (const [col, row] of cells) {
-        const cellX = col * cellW;
-        const cellY = row * cellH;
-        const spanX = Math.max(0, cellW - rw - padX * 2);
-        const spanY = Math.max(0, cellH - rh - padY * 2);
-        for (let attempt = 0; attempt < 8; attempt += 1) {
-          const x = Math.round(cellX + padX + random() * spanX);
-          const y = Math.round(cellY + padY + random() * spanY);
+      return slots;
+    };
+
+    let cursor = 0;
+    regions.forEach((region, regionIndex) => {
+      for (const cell of slotList(region, counts[regionIndex], regionIndex)) {
+        const word = order[cursor];
+        if (!word) return;
+        cursor += 1;
+        const element = word.element;
+        element.style.transform = 'none';
+        const w = element.offsetWidth;
+        const h = element.offsetHeight;
+        const angle = (parseFloat(word.angle) || 0) * Math.PI / 180;
+        const rw = Math.abs(w * Math.cos(angle)) + Math.abs(h * Math.sin(angle));
+        const rh = Math.abs(w * Math.sin(angle)) + Math.abs(h * Math.cos(angle));
+        const padX = Math.max(6, (cell.cw - rw) / 2);
+        const padY = Math.max(4, (cell.ch - rh) / 2);
+        let chosen = null;
+        for (let attempt = 0; attempt < 12; attempt += 1) {
+          const margin = 46;
+          const minX = region.x + margin;
+          const maxX = Math.max(minX, region.x + region.w - rw - margin);
+          const minY = region.y + margin * 0.5;
+          const maxY = Math.max(minY, region.y + region.h - rh - margin * 0.5);
+          const x = Math.round(Math.min(maxX, Math.max(minX, cell.cx - rw / 2 + (random() - 0.5) * 2 * padX * 0.9)));
+          const y = Math.round(Math.min(maxY, Math.max(minY, cell.cy - rh / 2 + (random() - 0.5) * 2 * padY * 0.9)));
           const box = { x, y, right: x + rw, bottom: y + rh };
-          if (isChip && hitsHeadline(box)) continue;
           const clear = placed.every((other) => box.right <= other.x - 6 || box.x >= other.right + 6 || box.bottom <= other.y - 6 || box.y >= other.bottom + 6);
           if (clear) { chosen = { x: x + (rw - w) / 2, y: y + (rh - h) / 2, box, rw, rh }; break; }
         }
-        if (chosen) break;
+        if (!chosen) {
+          const x = Math.round(Math.min(Math.max(cell.cx - rw / 2, region.x + 46), region.x + region.w - rw - 46));
+          const y = Math.round(cell.cy - rh / 2);
+          chosen = { x: x + (rw - w) / 2, y: y + (rh - h) / 2, box: { x, y, right: x + rw, bottom: y + rh }, rw, rh };
+        }
+        element.style.setProperty('--scatter-x', `${chosen.x}px`);
+        element.style.setProperty('--scatter-y', `${chosen.y}px`);
+        placed.push(chosen.box);
+        word.x = word.y = word.vx = word.vy = 0;
       }
-      if (!chosen) {
-        const col = slot % cols;
-        const row = Math.floor(slot / cols) % rows;
-        const x = Math.min(Math.max(0, col * cellW + padX), Math.max(0, width - rw));
-        const y = Math.min(Math.max(0, row * cellH + padY), Math.max(0, height - rh));
-        chosen = { x: x + (rw - w) / 2, y: y + (rh - h) / 2, box: { x, y, right: x + rw, bottom: y + rh }, rw, rh };
-      }
-      element.style.setProperty('--scatter-x', `${chosen.x}px`);
-      element.style.setProperty('--scatter-y', `${chosen.y}px`);
-      placed.push(chosen.box);
-      word.x = word.y = word.vx = word.vy = 0;
     });
   };
 
@@ -633,7 +619,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
       const targetPitch = (pointer.y * 2 - 1) * (pointer.active ? 5 : 0);
       plane.yaw += (targetYaw - plane.yaw) * 0.09;
       plane.pitch += (targetPitch - plane.pitch) * 0.09;
-      orbitField.style.transform = `perspective(1250px) scale(1.06) rotateY(${plane.yaw.toFixed(2)}deg) rotateX(${(-plane.pitch).toFixed(2)}deg)`;
+      orbitField.style.transform = `perspective(1250px) rotateY(${plane.yaw.toFixed(2)}deg) rotateX(${(-plane.pitch).toFixed(2)}deg)`;
     }
     renderWords();
   };

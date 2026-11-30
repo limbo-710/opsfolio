@@ -2066,3 +2066,15 @@ body.copy-edit-mode [data-copy-target][contenteditable="true"] {
 .hero-orbit-words { opacity:.52; }
 .hero-orbit-word.is-chip { box-shadow:0 6px 18px rgba(99,48,24,.08) !important; }
 .hero-orbit-words { overflow: visible !important; }
+
+/* 带框的词改成小圆角方框，文字在框内水平垂直居中 */
+.hero-orbit-words > .hero-orbit-word.is-chip {
+  border-radius: 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  line-height: 1 !important;
+  box-sizing: border-box !important;
+  padding: 9px 16px !important;
+}
