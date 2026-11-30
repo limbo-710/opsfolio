@@ -325,11 +325,13 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     const copyRect = copyEl ? copyEl.getBoundingClientRect() : { left: fieldRect.left, right: fieldRect.left };
     const asideRect = asideEl ? asideEl.getBoundingClientRect() : { left: fieldRect.right, right: fieldRect.right };
     const titleRect = titleEl ? titleEl.getBoundingClientRect() : { top: fieldRect.top + height * 0.5 };
+    const eyebrowEl = hero.querySelector('.hero-copy .eyebrow');
+    const eyebrowTop = eyebrowEl ? eyebrowEl.getBoundingClientRect().top - fieldRect.top : titleRect.top - fieldRect.top - 30;
     const headerH = headerEl ? headerEl.getBoundingClientRect().height : 0;
     const gutLeft = Math.max(0, copyRect.left - fieldRect.left);
     const gutRight = Math.max(0, asideRect.right - fieldRect.left);
     const stripTop = headerH + 10;
-    const stripBottom = Math.max(stripTop + 90, titleRect.top - fieldRect.top - 16);
+    const stripBottom = Math.max(stripTop + 90, Math.min(titleRect.top - fieldRect.top, eyebrowTop) - 14);
     const vw = field.clientWidth;
     const vh = field.clientHeight;
     // 窄屏（手机）没有左右留白可用：改为在标题上方整块区域做两列网格散布
@@ -354,7 +356,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     // 每个区域内等间距布点：左/右留白纵向均分，顶部横条横向均分
     const slotList = (region, need, index) => {
       if (region.grid) {
-        const cols = region.w >= 560 ? 3 : 2;
+        const cols = region.w >= 320 ? 3 : 2;
         const rows = Math.ceil(need / cols);
         const cellW = region.w / cols;
         const cellH = region.h / rows;
@@ -382,6 +384,44 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
       return slots;
     };
 
+
+    if (narrow) {
+      // 手机：三列瀑布式排布，同一列纵向累加，天然不重叠
+      const region = regions[0];
+      const cols = 3;
+      const colW = region.w / cols;
+      const gap = 26;
+      const cursorY = [0, 0, 0];
+      for (const word of order) {
+        const element = word.element;
+        element.style.transform = 'none';
+        const w = element.offsetWidth;
+        const h = element.offsetHeight;
+        const angle = (parseFloat(word.angle) || 0) * Math.PI / 180;
+        const rw = Math.abs(w * Math.cos(angle)) + Math.abs(h * Math.sin(angle)) + 8;
+        const rh = Math.abs(w * Math.sin(angle)) + Math.abs(h * Math.cos(angle)) + 8;
+        let col = 0;
+        for (let c = 1; c < cols; c += 1) if (cursorY[c] < cursorY[col]) col = c;
+        if (cursorY[col] + rh > region.h) {
+          let best = Infinity;
+          let bestCol = col;
+          for (let c = 0; c < cols; c += 1) {
+            if (cursorY[c] + rh <= region.h && cursorY[c] < best) { best = cursorY[c]; bestCol = c; }
+          }
+          if (best !== Infinity) col = bestCol;
+        }
+        const cx = region.x + colW * (col + 0.5);
+        const x = Math.round(Math.min(region.x + region.w - rw - 4, Math.max(region.x + 4, cx - rw / 2)));
+        const y = Math.round(Math.min(region.y + region.h - rh, region.y + cursorY[col]));
+        cursorY[col] += rh + gap;
+        element.style.setProperty('--scatter-x', `${x + (rw - w) / 2}px`);
+        element.style.setProperty('--scatter-y', `${y + (rh - h) / 2}px`);
+        placed.push({ x, y, right: x + rw, bottom: y + rh });
+        word.x = word.y = word.vx = word.vy = 0;
+      }
+      return;
+    }
+
     let cursor = 0;
     regions.forEach((region, regionIndex) => {
       for (const cell of slotList(region, counts[regionIndex], regionIndex)) {
@@ -399,7 +439,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
         const padY = Math.max(4, (cell.ch - rh) / 2);
         let chosen = null;
         for (let attempt = 0; attempt < 12; attempt += 1) {
-          const margin = narrow ? 14 : 46;
+          const margin = narrow ? 34 : 46;
           const minX = region.x + margin;
           const maxX = Math.max(minX, region.x + region.w - rw - margin);
           const minY = region.y + margin * 0.5;
@@ -411,7 +451,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
           if (clear) { chosen = { x: x + (rw - w) / 2, y: y + (rh - h) / 2, box, rw, rh }; break; }
         }
         if (!chosen) {
-          const margin = narrow ? 14 : 46;
+          const margin = narrow ? 34 : 46;
           const x = Math.round(Math.min(Math.max(cell.cx - rw / 2, region.x + margin), region.x + region.w - rw - margin));
           const y = Math.round(cell.cy - rh / 2);
           chosen = { x: x + (rw - w) / 2, y: y + (rh - h) / 2, box: { x, y, right: x + rw, bottom: y + rh }, rw, rh };
