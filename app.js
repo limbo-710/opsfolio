@@ -639,8 +639,11 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     window.clearTimeout(wordLayoutTimer);
     wordLayoutTimer = window.setTimeout(() => { layoutOrbitWords(); requestRender(); }, 140);
   }, { passive: true });
+  const relayout = () => { resize(); layoutOrbitWords(); requestRender(); };
   layoutOrbitWords();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layoutOrbitWords(); requestRender(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+  window.addEventListener('load', relayout);
+  [280, 760, 1500].forEach((delay) => window.setTimeout(relayout, delay));
   window.addEventListener('scroll', requestRender, { passive: true });
   document.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'touch' || !ctx || !dots.length) return;
