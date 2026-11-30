@@ -245,7 +245,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
   const CAM_BASE = { x: 0, y: 5.6, z: 12.5 };
   const LOOK_AT = { x: 0, y: 0, z: -2.5 };
   const FOV_TAN = Math.tan((46 / 2) * Math.PI / 180);
-  const GRID = { W: 34, D: 34, z0: 7 };
+  const GRID = { W: 34, D: 30, z0: 7 };
   const camOff = { x: 0, y: 0, z: 0 };
   const mouseWorld = { x: 999, z: 999, on: 0, ready: false };
   const RIPPLE_MAX = 5;
@@ -272,8 +272,8 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     fieldH = height;
     // 照搬参考站：34 x 24 的纸面网格，(i, j) 均匀铺开 + 0.08 抖动
     const small = width < 760;
-    const COLS = small ? 90 : 170;
-    const ROWS = small ? 60 : 96;
+    const COLS = small ? 96 : 170;
+    const ROWS = small ? 68 : 112;
     const W = GRID.W;
     const D = GRID.D;
     dots = new Array(COLS * ROWS);
@@ -551,7 +551,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
           if (d2 < 40) {
             const d = Math.sqrt(d2);
             bump = Math.exp(-d2 * 0.16) * mon;
-            h += bump * (0.46 + 0.2 * Math.sin(d * 2.4 - t * 4.0));
+            h += bump * (0.9 + 0.35 * Math.sin(d * 2.4 - t * 4.0));
           }
         }
 
