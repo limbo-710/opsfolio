@@ -615,7 +615,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
       ctx.globalAlpha = 1;
     }
     if (orbitField) {
-      const targetYaw = (pointer.x * 2 - 1) * (pointer.active ? 9 : 0);
+      const targetYaw = (pointer.x * 2 - 1) * (pointer.active ? 4 : 0);
       const targetPitch = (pointer.y * 2 - 1) * (pointer.active ? 5 : 0);
       plane.yaw += (targetYaw - plane.yaw) * 0.09;
       plane.pitch += (targetPitch - plane.pitch) * 0.09;
