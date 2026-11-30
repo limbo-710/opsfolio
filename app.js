@@ -332,11 +332,15 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     const stripBottom = Math.max(stripTop + 90, titleRect.top - fieldRect.top - 16);
     const vw = field.clientWidth;
     const vh = field.clientHeight;
-    const regions = [
-      { x: 0, y: stripTop, w: gutLeft, h: vh - stripTop },
-      { x: gutRight, y: stripTop, w: vw - gutRight, h: vh - stripTop },
-      { x: gutLeft, y: stripTop, w: gutRight - gutLeft, h: stripBottom - stripTop },
-    ].filter((region) => region.w > 150 && region.h > 110);
+    // 窄屏（手机）没有左右留白可用：改为在标题上方整块区域做两列网格散布
+    const narrow = vw < 720;
+    const regions = narrow
+      ? [{ x: 8, y: stripTop, w: vw - 16, h: Math.max(220, Math.min(stripBottom - stripTop, vh * 0.62)), grid: true }]
+      : [
+        { x: 0, y: stripTop, w: gutLeft, h: vh - stripTop },
+        { x: gutRight, y: stripTop, w: vw - gutRight, h: vh - stripTop },
+        { x: gutLeft, y: stripTop, w: gutRight - gutLeft, h: stripBottom - stripTop },
+      ].filter((region) => region.w > 150 && region.h > 110);
 
     const areaSum = regions.reduce((sum, region) => sum + region.w * region.h, 0) || 1;
     const counts = regions.map((region) => Math.max(1, Math.round(order.length * (region.w * region.h) / areaSum)));
@@ -349,6 +353,23 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
 
     // 每个区域内等间距布点：左/右留白纵向均分，顶部横条横向均分
     const slotList = (region, need, index) => {
+      if (region.grid) {
+        const cols = region.w >= 560 ? 3 : 2;
+        const rows = Math.ceil(need / cols);
+        const cellW = region.w / cols;
+        const cellH = region.h / rows;
+        const slots = [];
+        for (let i = 0; i < need; i += 1) {
+          const row = Math.floor(i / cols);
+          const col = i % cols;
+          slots.push({
+            cx: region.x + cellW * (col + 0.5),
+            cy: region.y + cellH * (row + 0.5),
+            cw: cellW, ch: cellH,
+          });
+        }
+        return slots;
+      }
       const vertical = index < 2;
       const slots = [];
       const span = vertical ? region.h : region.w;
@@ -378,7 +399,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
         const padY = Math.max(4, (cell.ch - rh) / 2);
         let chosen = null;
         for (let attempt = 0; attempt < 12; attempt += 1) {
-          const margin = 46;
+          const margin = narrow ? 14 : 46;
           const minX = region.x + margin;
           const maxX = Math.max(minX, region.x + region.w - rw - margin);
           const minY = region.y + margin * 0.5;
@@ -390,7 +411,8 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
           if (clear) { chosen = { x: x + (rw - w) / 2, y: y + (rh - h) / 2, box, rw, rh }; break; }
         }
         if (!chosen) {
-          const x = Math.round(Math.min(Math.max(cell.cx - rw / 2, region.x + 46), region.x + region.w - rw - 46));
+          const margin = narrow ? 14 : 46;
+          const x = Math.round(Math.min(Math.max(cell.cx - rw / 2, region.x + margin), region.x + region.w - rw - margin));
           const y = Math.round(cell.cy - rh / 2);
           chosen = { x: x + (rw - w) / 2, y: y + (rh - h) / 2, box: { x, y, right: x + rw, bottom: y + rh }, rw, rh };
         }
