@@ -551,7 +551,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
           if (d2 < 40) {
             const d = Math.sqrt(d2);
             bump = Math.exp(-d2 * 0.16) * mon;
-            h += bump * (0.34 + 0.16 * Math.sin(d * 2.4 - t * 4.0));
+            h += bump * (0.46 + 0.2 * Math.sin(d * 2.4 - t * 4.0));
           }
         }
 
@@ -592,14 +592,16 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
         let fade = Math.min(1, (38 - depth) / 28);
         fade *= (depth - 3.4) / 3.6;
         fade *= edge;
-        fade *= Math.min(1, Math.max(0, (horizonNdc - sy) / 0.22));
+        fade *= Math.min(1, Math.max(0, (horizonNdc - sy) / 0.3));
         // 顶部淡入，抹掉地平线附近的密集带
         fade *= Math.min(1, Math.max(0, (screenY - 118) / 190));
         if (fade <= 0.01) continue;
 
-        const size = Math.min(3.6, (1.3 + dot.rand * 1.1 + heat * 1.6) * (scaleFactor / depth));
+        const size = Math.min(6.4, (1.45 + dot.rand * 1.0 + heat * 3.0) * (scaleFactor / depth));
+        if (size < 0.85) continue;
         const isHot = heat > 0.22 || dot.rand > 0.972;
-        const alpha = Math.min(1, (0.32 + heat * 0.6 + (dot.rand > 0.972 ? 0.2 : 0)) * fade);
+        const alpha = Math.min(1, (0.32 + heat * 0.6 + (dot.rand > 0.972 ? 0.2 : 0)) * fade
+          * Math.min(1, size / 1.8));
         const bucket = Math.round(alpha * 20) / 20;
         if (bucket !== currentAlpha) {
           currentAlpha = bucket;
