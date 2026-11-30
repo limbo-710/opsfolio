@@ -241,6 +241,17 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
   let dotSprite = null;
   let pixelRatio = 1;
   let frame = 0;
+  // —— 仿参考站（three.js 墨点纸面）的场参数 ——
+  const CAM_BASE = { x: 0, y: 5.6, z: 12.5 };
+  const LOOK_AT = { x: 0, y: 0, z: -2.5 };
+  const FOV_TAN = Math.tan((46 / 2) * Math.PI / 180);
+  const GRID = { W: 34, D: 34, z0: 7 };
+  const camOff = { x: 0, y: 0, z: 0 };
+  const mouseWorld = { x: 999, z: 999, on: 0, ready: false };
+  const RIPPLE_MAX = 5;
+  const ripples = [];
+  let hotSprite = null;
+  let lastTime = 0;
 
   if (canvas) {
     ctx = canvas.getContext('2d', { alpha: true });
@@ -252,45 +263,61 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     if (!canvas || !ctx) return;
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
-    pixelRatio = Math.min(window.devicePixelRatio || 1, 1.6);
+    pixelRatio = 1;
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
     fieldW = width;
     fieldH = height;
-    // 均匀网格：透视投影负责远近关系，网格本身不做密度加权
-    const planAspect = width / Math.max(height, 1);
-    const spacing = width < 760 ? 14 : 17;
-    const columns = Math.max(26, Math.ceil(width / spacing));
-    const rows = Math.max(18, Math.ceil(height / spacing));
-    dots = new Array(columns * rows);
+    // 照搬参考站：34 x 24 的纸面网格，(i, j) 均匀铺开 + 0.08 抖动
+    const small = width < 760;
+    const COLS = small ? 90 : 170;
+    const ROWS = small ? 60 : 96;
+    const W = GRID.W;
+    const D = GRID.D;
+    dots = new Array(COLS * ROWS);
     let index = 0;
-    for (let row = 0; row < rows; row += 1) {
-      const ny = (row / (rows - 1)) * 2 - 1;
-      for (let column = 0; column < columns; column += 1) {
-        const nx = (column / (columns - 1)) * 2 - 1;
-        const seedA = ((column * 37 + row * 91 + 11) % 97) / 97;
-        const seedB = ((column * 53 + row * 29 + 7) % 89) / 89;
+    for (let j = 0; j < ROWS; j += 1) {
+      for (let i = 0; i < COLS; i += 1) {
+        const seedA = ((i * 73 + j * 151 + 19) % 997) / 997;
+        const seedB = ((i * 149 + j * 61 + 3) % 907) / 907;
+        const seedC = ((i * 37 + j * 211 + 7) % 811) / 811;
+        const x = (i / (COLS - 1) - 0.5) * W + (seedA - 0.5) * 0.08;
+        const z = (j / (ROWS - 1)) * -D + GRID.z0 + (seedB - 0.5) * 0.08;
+        // 起伏三连的相位预先算好 sin/cos，逐帧只做线性组合
         dots[index] = {
-          wx: nx * planAspect * 1.65 + (seedA - 0.5) * 0.05,
-          wz: ny * 3.0 + (seedB - 0.5) * 0.05,
-          scale: 0.78 + seedA * 0.4,
+          x, z,
+          s1: Math.sin(x * 0.32), c1: Math.cos(x * 0.32),
+          s2: Math.sin(z * 0.46 + x * 0.14), c2: Math.cos(z * 0.46 + x * 0.14),
+          s3: Math.sin((x + z) * 0.85), c3: Math.cos((x + z) * 0.85),
+          rand: seedC,
         };
         index += 1;
       }
     }
     dots.length = index;
-    // 圆点贴图：用一张离屏圆点做 drawImage，比逐点画圆快很多
-    dotSprite = document.createElement('canvas');
-    const spriteSize = Math.max(8, Math.round(8 * pixelRatio));
-    dotSprite.width = spriteSize;
-    dotSprite.height = spriteSize;
-    const spriteCtx = dotSprite.getContext('2d');
-    spriteCtx.fillStyle = `rgb(${DOT_RGB[0]},${DOT_RGB[1]},${DOT_RGB[2]})`;
-    spriteCtx.beginPath();
-    spriteCtx.arc(spriteSize / 2, spriteSize / 2, spriteSize / 2 - 1, 0, Math.PI * 2);
-    spriteCtx.fill();
+    camOff.z = CAM_BASE.z + (width < height ? 4 : 0);
+    mouseWorld.ready = false;
+    // 圆点贴图：深红墨点 + 受热时的亮红
+    const makeSprite = (rgb) => {
+      const c = document.createElement('canvas');
+      const size = Math.max(10, Math.round(10 * pixelRatio));
+      c.width = size;
+      c.height = size;
+      const g = c.getContext('2d');
+      const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      grad.addColorStop(0, `rgba(${rgb},1)`);
+      grad.addColorStop(0.62, `rgba(${rgb},0.92)`);
+      grad.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+      g.fill();
+      return c;
+    };
+    dotSprite = makeSprite('122,20,15');
+    hotSprite = makeSprite('207,58,34');
     requestRender();
   };
 
@@ -433,64 +460,161 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     }
   };
 
+  // 把屏幕坐标打到 y=0 的纸面上（对应 GLSL 里 raycaster ray.intersectPlane(ground)）
+  const screenToGround = (ndcX, ndcY, basis) => {
+    const aspect = fieldW / Math.max(fieldH, 1);
+    const dx = basis.fx + basis.rx * ndcX * FOV_TAN * aspect + basis.ux * ndcY * FOV_TAN;
+    const dy = basis.fy + basis.ry * ndcX * FOV_TAN * aspect + basis.uy * ndcY * FOV_TAN;
+    const dz = basis.fz + basis.rz * ndcX * FOV_TAN * aspect + basis.uz * ndcY * FOV_TAN;
+    if (Math.abs(dy) < 0.0001) return null;
+    const t = -basis.cy / dy;
+    if (t <= 0.1) return null;
+    return { x: basis.cx + dx * t, z: basis.cz + dz * t };
+  };
+
   const draw = (time = 0) => {
     if (ctx && dots.length) {
+      const dt = Math.min(0.05, Math.max(0.001, (time - lastTime) / 1000));
+      lastTime = time;
+      const t = time * 0.001;
+      const aspect = fieldW / Math.max(fieldH, 1);
+
+      // 相机随鼠标轻微视差（整面随之转动）
+      const ndcX = pointer.active ? pointer.x * 2 - 1 : 0;
+      const ndcY = pointer.active ? -(pointer.y * 2 - 1) : 0;
+      camOff.x += (ndcX - camOff.x) * 0.04;
+      camOff.y += (ndcY - camOff.y) * 0.04;
+      const cx = camOff.x * 1.2;
+      const cy = CAM_BASE.y + camOff.y * 0.6;
+      const cz = camOff.z;
+
+      // lookAt(0, 0, -2.5)，据此求出 f / r / u 三轴
+      let fx = LOOK_AT.x - cx;
+      let fy = LOOK_AT.y - cy;
+      let fz = LOOK_AT.z - cz;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      fx /= fl; fy /= fl; fz /= fl;
+      let rx = -fz, ry = 0, rz = fx; // cross(f, up)
+      const rl = Math.hypot(rx, ry, rz) || 1;
+      rx /= rl; ry /= rl; rz /= rl;
+      const ux = ry * fz - rz * fy;
+      const uy = rz * fx - rx * fz;
+      const uz = rx * fy - ry * fx;
+
+      const basis = { cx, cy, cz, fx, fy, fz, rx, ry, rz, ux, uy, uz };
+
+      // 鼠标在纸面上的落点：带 0.15 的阻尼跟随
+      mouseWorld.on += ((pointer.active ? 1 : 0) - mouseWorld.on) * 0.05;
+      const hitPt = pointer.active ? screenToGround(ndcX, ndcY, basis) : null;
+      if (hitPt) {
+        if (!mouseWorld.ready) { mouseWorld.x = hitPt.x; mouseWorld.z = hitPt.z; mouseWorld.ready = true; }
+        mouseWorld.x += (hitPt.x - mouseWorld.x) * 0.15;
+        mouseWorld.z += (hitPt.z - mouseWorld.z) * 0.15;
+      }
+
+      // 点击留下的扩散波
+      for (let i = ripples.length - 1; i >= 0; i -= 1) {
+        if (t - ripples[i].born > 3.5) ripples.splice(i, 1);
+      }
+
+      const beta1 = t * 0.55;
+      const beta2 = -t * 0.42;
+      const beta3 = t * 0.8;
+      const sb1 = Math.sin(beta1), cb1 = Math.cos(beta1);
+      const sb2 = Math.sin(beta2), cb2 = Math.cos(beta2);
+      const sb3 = Math.sin(beta3), cb3 = Math.cos(beta3);
+      const useRipple = ripples.length > 0;
+      const scaleFactor = 10.0;
+      const horizonNdc = Math.abs(uy) > 0.0001 ? -fy / (uy * FOV_TAN) : 1.2;
+
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       ctx.clearRect(0, 0, fieldW, fieldH);
-      const t = time * 0.00055;
-      const aspect = fieldW / Math.max(fieldH, 1);
-      const active = pointer.active ? 1 : 0;
-      const mx = (pointer.x * 2 - 1) * aspect * 1.65;
-      const my = (pointer.y - 0.5) * 6.0;
-      // 整张点阵平面随鼠标轻微转动：左右偏航 + 上下俯仰
-      const yaw = (pointer.x - 0.5) * 0.30 * (0.3 + 0.7 * active);
-      const pitch = (pointer.y - 0.5) * 0.15 * (0.3 + 0.7 * active);
-      const cy = Math.cos(yaw);
-      const sy2 = Math.sin(yaw);
-      const tilt = 0.35 + pitch;
-      const cosT = Math.cos(tilt);
-      const sinT = Math.sin(tilt);
-      const focal = 10.0;
       let currentAlpha = -1;
+      let currentHotFill = -1;
+      const mx = mouseWorld.x;
+      const mz = mouseWorld.z;
+      const mon = mouseWorld.on;
+
       for (let i = 0; i < dots.length; i += 1) {
         const dot = dots[i];
-        // 绕平面中心做偏航，让整面看起来是立体的
-        const cz = dot.wz - 0.25;
-        const rx = dot.wx * cy + cz * sy2;
-        const rz = -dot.wx * sy2 + cz * cy + 0.25;
-        const dx = rx - mx;
-        const dz = rz - my;
-        const distance = Math.sqrt(dx * dx + dz * dz);
-        // 水面涟漪：光标像扯住网格上一点上下拉扯，波纹一圈圈向外荡开（不做排斥推挤）
-        const envelope = Math.exp(-distance * 1.25) * active;
-        // 主波 + 次波：一圈圈向外扩散；中心有一个被"扯"下去的凹陷
-        const ripple = Math.sin(distance * 21.0 - t * 6.2) * envelope * 0.098
-                     + Math.sin(distance * 12.0 - t * 3.7) * envelope * 0.052
-                     - Math.exp(-distance * distance * 3.2) * 0.075 * active;
-        const rest = Math.sin(rx * 1.55 + t * 0.42) * 0.05
-                   + Math.cos(rz * 1.38 - t * 0.34) * 0.045;
-        const height = rest + ripple;
-        const waveAmp = Math.min(1, Math.abs(ripple) / 0.08);
-        const px = rx;
-        const pz = rz;
-        const depth = 8.2 - cosT * pz - sinT * height;
-        if (depth < 0.6) continue;
-        const viewY = cosT * height - sinT * pz;
-        const screenX = (px / depth * focal / aspect * 0.5 + 0.5) * fieldW;
-        const screenY = (0.5 - (viewY / depth * focal + 0.10) * 0.5) * fieldH;
-        if (screenX < -12 || screenX > fieldW + 12 || screenY < -12 || screenY > fieldH + 12) continue;
-        const depthFade = 1 - Math.min(1, Math.max(0, (depth - 5) / 8));
-        // 波峰处的点更大、更透明，波谷处的点小而实
-        const baseAlpha = 0.30 + depthFade * 0.18;
-        const alpha = Math.max(0.05, baseAlpha * (1 - 0.42 * waveAmp));
+        // 纸面自身的呼吸起伏
+        let h = (dot.s1 * cb1 + dot.c1 * sb1) * 0.17
+              + (dot.s2 * cb2 + dot.c2 * sb2) * 0.14
+              + (dot.s3 * cb3 + dot.c3 * sb3) * 0.03;
+
+        // 鼠标把纸面顶起一块，并带 2.4 频率的脉动
+        let bump = 0;
+        if (mon > 0.001) {
+          const dx = dot.x - mx;
+          const dz = dot.z - mz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < 40) {
+            const d = Math.sqrt(d2);
+            bump = Math.exp(-d2 * 0.16) * mon;
+            h += bump * (0.34 + 0.16 * Math.sin(d * 2.4 - t * 4.0));
+          }
+        }
+
+        // 点击波：一圈以 6/s 扩散的前锋
+        let rip = 0;
+        if (useRipple) {
+          for (let k = 0; k < ripples.length; k += 1) {
+            const r = ripples[k];
+            const age = t - r.born;
+            if (age <= 0 || age >= 3.5) continue;
+            const dx = dot.x - r.x;
+            const dz = dot.z - r.z;
+            const rd = Math.sqrt(dx * dx + dz * dz);
+            const front = age * 6.0;
+            const gap = rd - front;
+            const w = Math.exp(-gap * gap * 0.5);
+            rip += Math.sin(gap * 2.6) * w * r.amp * (1 - age / 3.5);
+          }
+          h += rip;
+        }
+
+        const heat = Math.min(1, bump * 0.9 + Math.abs(rip) * 0.7);
+
+        // 投影
+        const vx = dot.x - cx;
+        const vy = h - cy;
+        const vz = dot.z - cz;
+        const depth = vx * fx + vy * fy + vz * fz;
+        if (depth < 3.4 || depth > 40) continue;
+        const sx = (vx * rx + vy * ry + vz * rz) / (depth * FOV_TAN * aspect);
+        const sy = (vx * ux + vy * uy + vz * uz) / (depth * FOV_TAN);
+        if (sx < -1.12 || sx > 1.12 || sy < -1.12 || sy > 1.12) continue;
+        const screenX = (sx * 0.5 + 0.5) * fieldW;
+        const screenY = (0.5 - sy * 0.5) * fieldH;
+
+        // 边缘与远近淡出（照搬参考站的 vFade），并在接近地平线前收干净，避免挤成一条硬边
+        const edge = Math.min(1, Math.max(0, (GRID.W / 2 - Math.abs(dot.x)) / 5));
+        let fade = Math.min(1, (38 - depth) / 28);
+        fade *= (depth - 3.4) / 3.6;
+        fade *= edge;
+        fade *= Math.min(1, Math.max(0, (horizonNdc - sy) / 0.22));
+        // 顶部淡入，抹掉地平线附近的密集带
+        fade *= Math.min(1, Math.max(0, (screenY - 118) / 190));
+        if (fade <= 0.01) continue;
+
+        const size = Math.min(3.6, (1.3 + dot.rand * 1.1 + heat * 1.6) * (scaleFactor / depth));
+        const isHot = heat > 0.22 || dot.rand > 0.972;
+        const alpha = Math.min(1, (0.32 + heat * 0.6 + (dot.rand > 0.972 ? 0.2 : 0)) * fade);
         const bucket = Math.round(alpha * 20) / 20;
         if (bucket !== currentAlpha) {
           currentAlpha = bucket;
           ctx.globalAlpha = bucket;
         }
-        const size = Math.max(1.5, (1.2 + 11 / Math.max(depth, 1) * 1.1) * dot.scale * (1 + waveAmp * 1.5));
-        if (dotSprite) ctx.drawImage(dotSprite, screenX - size / 2, screenY - size / 2, size, size);
-        else ctx.fillRect(screenX - size / 2, screenY - size / 2, size, size);
+        // 小点用 fillRect（比 drawImage 快一倍），只有鼠标附近的大点才用圆形贴图
+        if (size < 2.6) {
+          if (isHot !== currentHotFill) {
+            currentHotFill = isHot;
+            ctx.fillStyle = isHot ? 'rgb(207,58,34)' : 'rgb(122,20,15)';
+          }
+          ctx.fillRect(screenX - size / 2, screenY - size / 2, size, size);
+        } else {
+          ctx.drawImage(isHot ? hotSprite : dotSprite, screenX - size / 2, screenY - size / 2, size, size);
+        }
       }
       ctx.globalAlpha = 1;
     }
@@ -515,6 +639,31 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
   layoutOrbitWords();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layoutOrbitWords(); requestRender(); });
   window.addEventListener('scroll', requestRender, { passive: true });
+  document.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'touch' || !ctx || !dots.length) return;
+    const ndcX = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    const ndcY = -((event.clientY / Math.max(1, window.innerHeight)) * 2 - 1);
+    const basis = { cx: camOff.x * 1.2, cy: CAM_BASE.y + camOff.y * 0.6, cz: camOff.z };
+    let fx = LOOK_AT.x - basis.cx;
+    let fy = LOOK_AT.y - basis.cy;
+    let fz = LOOK_AT.z - basis.cz;
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    fx /= fl; fy /= fl; fz /= fl;
+    let rx = -fz, ry = 0, rz = fx;
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; ry /= rl; rz /= rl;
+    basis.fx = fx; basis.fy = fy; basis.fz = fz;
+    basis.rx = rx; basis.ry = ry; basis.rz = rz;
+    basis.ux = ry * fz - rz * fy;
+    basis.uy = rz * fx - rx * fz;
+    basis.uz = rx * fy - ry * fx;
+    const pt = screenToGround(ndcX, ndcY, basis);
+    if (!pt) return;
+    ripples.push({ x: pt.x, z: pt.z, born: performance.now() / 1000, amp: 0.9 });
+    if (ripples.length > RIPPLE_MAX) ripples.shift();
+    requestRender();
+  }, { passive: true });
+
   window.addEventListener('pointermove', (event) => {
     if (event.pointerType === 'touch') return;
     pointer.x = event.clientX / Math.max(1, window.innerWidth);
