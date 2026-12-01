@@ -644,8 +644,8 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
         fade *= Math.min(1, Math.max(0, (screenY - 118) / 190));
         if (fade <= 0.01) continue;
 
-        const size = Math.min(6.4, (1.45 + dot.rand * 1.0 + heat * 3.0) * (scaleFactor / depth));
-        if (size < 0.85) continue;
+        const size = Math.min(6.4, (0.92 + dot.rand * 0.62 + heat * 3.0) * (scaleFactor / depth));
+        if (size < 0.6) continue;
         const isHot = heat > 0.22 || dot.rand > 0.972;
         const alpha = Math.min(1, (0.32 + heat * 0.6 + (dot.rand > 0.972 ? 0.2 : 0)) * fade
           * Math.min(1, size / 1.8));
