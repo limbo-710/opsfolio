@@ -392,7 +392,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
       const region = regions[0];
       const cols = narrow ? 3 : Math.min(6, Math.max(2, Math.round(region.w / 240)));
       const colW = region.w / cols;
-      const gap = 26;
+      const gap = narrow ? 26 : 58;
       const cursorY = new Array(cols).fill(0);
       for (const [index, word] of order.entries()) {
         const element = word.element;
@@ -405,7 +405,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
         const col = index % cols;
         const cx = region.x + colW * (col + 0.5);
         const x = Math.round(Math.min(region.x + region.w - rw - 4, Math.max(region.x + 4, cx - rw / 2)));
-        const y = Math.round(Math.min(region.y + region.h - rh, region.y + cursorY[col]));
+        const y = Math.round(Math.min(region.y + region.h - rh - (narrow ? 0 : 84), region.y + cursorY[col]));
         cursorY[col] += rh + gap;
         element.style.setProperty('--scatter-x', `${x + (rw - w) / 2}px`);
         element.style.setProperty('--scatter-y', `${y + (rh - h) / 2}px`);
