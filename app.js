@@ -336,13 +336,15 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     const vh = field.clientHeight;
     // 窄屏（手机）没有左右留白可用：改为在标题上方整块区域做两列网格散布
     const narrow = vw < 720;
-    const regions = narrow
-      ? [{ x: 8, y: stripTop, w: vw - 16, h: Math.max(220, Math.min(stripBottom - stripTop, vh * 0.62)), grid: true }]
-      : [
-        { x: 0, y: stripTop, w: gutLeft, h: vh - stripTop },
-        { x: gutRight, y: stripTop, w: vw - gutRight, h: vh - stripTop },
-        { x: gutLeft, y: stripTop, w: gutRight - gutLeft, h: stripBottom - stripTop },
-      ].filter((region) => region.w > 150 && region.h > 110);
+    const gridRegion = { x: 8, y: stripTop, w: vw - 16, h: Math.max(220, Math.min(stripBottom - stripTop, vh * 0.62)), grid: true };
+    let regions = narrow ? [gridRegion] : [
+      { x: 0, y: stripTop, w: gutLeft, h: vh - stripTop },
+      { x: gutRight, y: stripTop, w: vw - gutRight, h: vh - stripTop },
+      { x: gutLeft, y: stripTop, w: gutRight - gutLeft, h: stripBottom - stripTop },
+    ].filter((region) => region.w > 150 && region.h > 110);
+    // 窗口偏窄时左右留白不够宽，改用整块网格铺开，避免全部挤进顶部横条
+    if (!narrow && regions.length < 2) regions = [gridRegion];
+    const useGrid = regions.length === 1 && regions[0].grid;
 
     const areaSum = regions.reduce((sum, region) => sum + region.w * region.h, 0) || 1;
     const counts = regions.map((region) => Math.max(1, Math.round(order.length * (region.w * region.h) / areaSum)));
@@ -385,13 +387,13 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
     };
 
 
-    if (narrow) {
-      // 手机：三列瀑布式排布，同一列纵向累加，天然不重叠
+    if (useGrid) {
+      // 留白不足时：多列瀑布式排布，同一列纵向累加，天然不重叠
       const region = regions[0];
-      const cols = 3;
+      const cols = narrow ? 3 : Math.min(6, Math.max(2, Math.round(region.w / 240)));
       const colW = region.w / cols;
       const gap = 26;
-      const cursorY = [0, 0, 0];
+      const cursorY = new Array(cols).fill(0);
       for (const [index, word] of order.entries()) {
         const element = word.element;
         element.style.transform = 'none';
@@ -403,7 +405,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
         const col = index % cols;
         const cx = region.x + colW * (col + 0.5);
         const x = Math.round(Math.min(region.x + region.w - rw - 4, Math.max(region.x + 4, cx - rw / 2)));
-        const y = Math.round(region.y + cursorY[col]);
+        const y = Math.round(Math.min(region.y + region.h - rh, region.y + cursorY[col]));
         cursorY[col] += rh + gap;
         element.style.setProperty('--scatter-x', `${x + (rw - w) / 2}px`);
         element.style.setProperty('--scatter-y', `${y + (rh - h) / 2}px`);
@@ -447,6 +449,7 @@ if (imageViewer && viewerImage && viewerScroll && viewerCaption) {
           const y = Math.round(cell.cy - rh / 2);
           chosen = { x: x + (rw - w) / 2, y: y + (rh - h) / 2, box: { x, y, right: x + rw, bottom: y + rh }, rw, rh };
         }
+        if (element.classList.contains('is-chip')) chosen.x = region.x + (region.w - w) / 2;
         element.style.setProperty('--scatter-x', `${chosen.x}px`);
         element.style.setProperty('--scatter-y', `${chosen.y}px`);
         placed.push(chosen.box);
