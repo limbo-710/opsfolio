@@ -769,12 +769,21 @@ returnToTopControls.forEach((control) => {
 
 const backToTopButton = document.querySelector('#back-to-top-button');
 if (backToTopButton) {
+  const footerElement = document.querySelector('#contact');
+  let footerInView = false;
   const updateBackToTopButton = () => {
-    const visible = window.scrollY > 320;
+    const visible = window.scrollY > 320 && !footerInView;
     backToTopButton.classList.toggle('is-visible', visible);
     backToTopButton.disabled = !visible;
     backToTopButton.setAttribute('aria-hidden', String(!visible));
   };
+  // 滚到页脚区域时收起浮动按钮，避免压住页脚最后一行内容
+  if (footerElement && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      footerInView = entry.isIntersecting;
+      updateBackToTopButton();
+    }, { threshold: 0.08 }).observe(footerElement);
+  }
   window.addEventListener('scroll', updateBackToTopButton, { passive: true });
   updateBackToTopButton();
 }
