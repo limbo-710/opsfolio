@@ -1171,14 +1171,14 @@ body {
 /* 指定字体：正文 HarmonyOS Sans；文章标题优先 Alibaba PuHuiTi；漂浮词组使用思源宋体。 */
 @font-face {
   font-family: 'HarmonyOS Sans SC';
-  src: url('assets/fonts/harmonyos/HarmonyOS_Sans_SC_Regular.woff2') format('woff2');
+  src: url('assets/fonts/harmonyos/HarmonyOS_Sans_SC_Regular.woff2?v=20261207') format('woff2');
   font-style: normal;
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: 'Source Han Serif SC';
-  src: url('assets/fonts/source-han/opsfolio-editorial-serif-tags.woff2') format('woff2');
+  src: url('assets/fonts/source-han/opsfolio-editorial-serif-tags.woff2?v=20261207') format('woff2');
   font-style: normal;
   font-weight: 200 900;
   font-display: swap;
@@ -1280,7 +1280,7 @@ main { position:relative; z-index:1; }
 /* Final font-family bindings: keep the local subset's non-reserved OFL family name. */
 @font-face {
   font-family: 'Opsfolio Editorial Serif';
-  src: url('assets/fonts/source-han/opsfolio-editorial-serif-tags.woff2') format('woff2');
+  src: url('assets/fonts/source-han/opsfolio-editorial-serif-tags.woff2?v=20261207') format('woff2');
   font-style: normal;
   font-weight: 200 900;
   font-display: swap;
